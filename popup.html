@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>Google Maps Exporter</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 480px;
+      min-height: 220px;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+      background: #f8f9fa;
+      color: #202124;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #1a73e8 0%, #0b57d0 100%);
+      color: white;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    header .logo { font-size: 20px; }
+    header h1 { font-size: 14px; font-weight: 600; }
+    header p  { font-size: 11px; opacity: 0.8; margin-top: 1px; }
+
+    /* ── Sections ── */
+    .section { padding: 12px 16px; }
+    .section + .section { border-top: 1px solid #e8eaed; }
+
+    /* ── Status row ── */
+    .status-row {
+      display: flex; align-items: center; gap: 8px;
+      background: white; border: 1px solid #e0e0e0;
+      border-radius: 8px; padding: 8px 12px;
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #9e9e9e; flex-shrink: 0;
+      transition: background 0.3s;
+    }
+    .dot.idle    { background: #9e9e9e; }
+    .dot.running { background: #34a853; animation: pulse 1s infinite; }
+    .dot.enrich  { background: #f9ab00; animation: pulse 1s infinite; }
+    .dot.done    { background: #1a73e8; }
+    .dot.error   { background: #ea4335; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    #statusText { flex: 1; font-size: 12px; color: #444; }
+
+    /* ── Stats row ── */
+    .stats-row {
+      display: flex; gap: 8px; margin-top: 10px;
+    }
+    .stat-card {
+      flex: 1; background: white; border: 1px solid #e8eaed;
+      border-radius: 8px; padding: 8px 10px; text-align: center;
+    }
+    .stat-num   { font-size: 26px; font-weight: 700; color: #1a73e8; line-height: 1; }
+    .stat-label { font-size: 10px; color: #5f6368; margin-top: 2px; }
+
+    /* ── Progress bar ── */
+    .progress-wrap {
+      height: 3px; background: #e0e0e0; border-radius: 2px;
+      margin-top: 10px; overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #1a73e8, #34a853);
+      border-radius: 2px; width: 0%;
+      transition: width 0.35s ease;
+    }
+    .progress-bar.anim {
+      width: 35%; animation: slide 1.2s ease-in-out infinite;
+    }
+    @keyframes slide { 0%{margin-left:-35%} 100%{margin-left:100%} }
+
+    /* ── Options row ── */
+    .options-row {
+      display: flex; align-items: center; gap: 10px; margin-top: 10px;
+    }
+    .toggle-label {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12px; color: #444; cursor: pointer; user-select: none;
+    }
+    .toggle-label input { accent-color: #1a73e8; width: 14px; height: 14px; cursor: pointer; }
+    .toggle-hint { font-size: 10px; color: #80868b; }
+
+    /* ── Button group ── */
+    .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+    button {
+      flex: 1; padding: 8px 10px;
+      border: none; border-radius: 6px;
+      font-size: 12px; font-weight: 500; cursor: pointer;
+      transition: filter 0.15s, transform 0.1s;
+    }
+    button:hover:not(:disabled) { filter: brightness(0.93); }
+    button:active:not(:disabled){ transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary  { background:#1a73e8; color:#fff; }
+    .btn-danger   { background:#ea4335; color:#fff; }
+    .btn-success  { background:#34a853; color:#fff; }
+    .btn-outline  { background:#fff; color:#1a73e8; border:1px solid #dadce0; }
+    .btn-subtle   { background:#f1f3f4; color:#444; }
+
+    /* ── Warning ── */
+    .warning {
+      background:#fef7e0; border:1px solid #f9ab00;
+      border-radius:6px; padding:10px 12px;
+      font-size:12px; color:#7d5700; line-height:1.5; margin-top:10px;
+    }
+    .warning strong { display:block; margin-bottom:2px; }
+
+    /* ── List view ── */
+    #listSection { display: none; padding: 0; }
+
+    .list-toolbar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 16px; border-bottom: 1px solid #e8eaed;
+      background: #fff;
+    }
+    .list-toolbar input {
+      flex: 1; border: 1px solid #dadce0; border-radius: 20px;
+      padding: 5px 12px; font-size: 12px; outline: none;
+    }
+    .list-toolbar input:focus { border-color: #1a73e8; }
+
+    .biz-list {
+      max-height: 340px; overflow-y: auto;
+      background: white;
+    }
+
+    .biz-row {
+      display: grid;
+      grid-template-columns: 1fr 52px 70px 32px;
+      align-items: center;
+      padding: 8px 16px;
+      border-bottom: 1px solid #f0f0f0;
+      cursor: pointer;
+      transition: background 0.1s;
+      gap: 6px;
+    }
+    .biz-row:hover { background: #f8f9fa; }
+    .biz-row.selected { background: #e8f0fe; }
+
+    .biz-name {
+      font-weight: 500; font-size: 12px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .biz-cat {
+      font-size: 10px; color: #5f6368;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .biz-rating {
+      font-size: 11px; color: #f9ab00; text-align: right;
+      white-space: nowrap;
+    }
+    .biz-status {
+      font-size: 10px; text-align: center;
+    }
+    .biz-status.ok   { color: #34a853; }
+    .biz-status.wait { color: #f9ab00; }
+
+    .list-header {
+      display: grid;
+      grid-template-columns: 1fr 52px 70px 32px;
+      gap: 6px;
+      padding: 6px 16px;
+      background: #f1f3f4;
+      border-bottom: 1px solid #e0e0e0;
+      font-size: 10px; font-weight: 600; color: #5f6368;
+    }
+
+    /* ── Detail drawer ── */
+    #detailDrawer {
+      display: none;
+      background: white;
+      border-top: 2px solid #1a73e8;
+      padding: 12px 16px 14px;
+    }
+    .drawer-header {
+      display: flex; align-items: flex-start;
+      justify-content: space-between; gap: 8px; margin-bottom: 10px;
+    }
+    .drawer-name { font-size: 14px; font-weight: 600; color: #202124; }
+    .drawer-cat  { font-size: 11px; color: #5f6368; margin-top: 2px; }
+    .drawer-close {
+      background: none; border: none; cursor: pointer;
+      font-size: 16px; color: #5f6368; flex-shrink: 0;
+      padding: 0; line-height: 1;
+    }
+    .drawer-close:hover { color: #202124; }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 70px 1fr;
+      gap: 6px 10px;
+      font-size: 12px;
+    }
+    .detail-label { color: #5f6368; font-weight: 500; align-self: start; padding-top: 1px; }
+    .detail-value { color: #202124; word-break: break-word; }
+    .detail-value a { color: #1a73e8; text-decoration: none; }
+    .detail-value a:hover { text-decoration: underline; }
+    .detail-value.empty { color: #bdbdbd; }
+
+    .drawer-rating {
+      display: flex; align-items: center; gap: 4px;
+      margin-bottom: 10px;
+    }
+    .stars { color: #f9ab00; font-size: 13px; }
+    .rev-count { font-size: 11px; color: #5f6368; }
+
+    /* ── Export section (visibility controlled by JS) ── */
+
+    footer {
+      text-align:center; font-size:10px; color:#bdbdbd;
+      padding: 6px 16px 8px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <span class="logo">📍</span>
+  <div>
+    <h1>Google Maps Business Exporter</h1>
+    <p>抓取企业名称 · 地址 · 电话 · 网址 · 导出 Excel</p>
+  </div>
+</header>
+
+<!-- ── Control section ── -->
+<div class="section" id="controlSection">
+  <div class="status-row">
+    <span class="dot idle" id="dot"></span>
+    <span id="statusText">等待开始...</span>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-num" id="countTotal">0</div>
+      <div class="stat-label">已发现</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="countDetail" style="color:#34a853">0</div>
+      <div class="stat-label">已获取详情</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="countExport" style="color:#f9ab00">0</div>
+      <div class="stat-label">含完整数据</div>
+    </div>
+  </div>
+
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+
+  <div class="options-row">
+    <label class="toggle-label">
+      <input type="checkbox" id="chkDeep" checked />
+      深度抓取（点击每条获取完整信息）
+    </label>
+    <span class="toggle-hint" id="deepHint">推荐</span>
+  </div>
+
+  <div class="btn-row" id="ctrlBtns">
+    <button class="btn-primary" id="btnStart">开始抓取</button>
+    <button class="btn-danger"  id="btnStop" style="display:none">停止</button>
+    <button class="btn-outline" id="btnList" style="display:none">查看列表</button>
+  </div>
+
+  <div class="warning" id="warningBox" style="display:none">
+    <strong>请先打开 Google Maps</strong>
+    在 maps.google.com 搜索关键词后，再点击"开始抓取"。
+  </div>
+
+  <!-- 导出按钮：抓取完成后显示 -->
+  <div class="btn-row" id="exportSection" style="display:none">
+    <button class="btn-success" id="btnExcel">&#x1F4C5; Excel</button>
+    <button class="btn-outline" id="btnCsv">CSV</button>
+    <button class="btn-outline" id="btnJson">JSON</button>
+    <button class="btn-subtle"  id="btnClear">清空</button>
+  </div>
+</div>
+
+<!-- ── List view ── -->
+<div id="listSection">
+  <div class="list-toolbar">
+    <input type="text" id="searchInput" placeholder="过滤企业名称..." />
+    <button class="btn-subtle" id="btnBack" style="flex:0;padding:5px 10px">← 返回</button>
+  </div>
+
+  <div class="list-header">
+    <span>名称 / 类型</span>
+    <span style="text-align:right">评分</span>
+    <span style="text-align:right">电话</span>
+    <span style="text-align:center">详情</span>
+  </div>
+
+  <div class="biz-list" id="bizList"></div>
+</div>
+
+<!-- ── Detail drawer ── -->
+<div id="detailDrawer">
+  <div class="drawer-header">
+    <div>
+      <div class="drawer-name" id="dName">—</div>
+      <div class="drawer-cat"  id="dCat">—</div>
+    </div>
+    <button class="drawer-close" id="btnCloseDrawer">✕</button>
+  </div>
+  <div class="drawer-rating">
+    <span class="stars" id="dStars"></span>
+    <span id="dRating"></span>
+    <span class="rev-count" id="dReviews"></span>
+  </div>
+  <div class="detail-grid">
+    <span class="detail-label">地址</span>
+    <span class="detail-value" id="dAddress"></span>
+    <span class="detail-label">电话</span>
+    <span class="detail-value" id="dPhone"></span>
+    <span class="detail-label">网址</span>
+    <span class="detail-value" id="dWebsite"></span>
+    <span class="detail-label">营业时间</span>
+    <span class="detail-value" id="dHours"></span>
+    <span class="detail-label">Maps</span>
+    <span class="detail-value" id="dUrl"></span>
+  </div>
+</div>
+
+<!-- ── Export section ── -->
+<!-- exportSection intentionally removed from here; now inside controlSection -->
+
+<footer>Google Maps Business Exporter v3.0</footer>
+
+<script src="xlsx.mini.min.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
